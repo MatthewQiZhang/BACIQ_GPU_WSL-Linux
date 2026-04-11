@@ -1,0 +1,35 @@
+BACIQ GPU vs CPU MCMC Benchmark
+================================
+Date: 2026-04-09
+Platform: Windows 11, RTX 5070 Ti Laptop GPU, AMD 9955HX3D
+PyTorch: 2.9.0+cu129, CUDA 12.9
+Backend: Pyro NUTS (pyro-ppl)
+
+Conclusion
+----------
+CPU is faster than CUDA for Pyro NUTS at all tested scales.
+Root cause: NUTS requires CPU-GPU synchronization at every leapfrog step
+(acceptance decision requires reading a scalar from GPU), making overhead
+dominate over actual computation time regardless of data size.
+
+Fix applied: device forced to torch.device('cpu') in mcmc_sample().
+Long-term solution: migrate to NumPyro (JAX-based), which JIT-compiles
+the entire NUTS step as a single GPU kernel, eliminating synchronization
+overhead. Requires JAX CUDA support (Linux/WSL2 recommended on Windows).
+
+Scale Benchmark (20 samples + 20 warmup per run)
+-------------------------------------------------
+proteins=  100  obs=  1000:  CPU=  2.7s  GPU=  5.1s  -> CPU wins (1.87x)
+proteins=  500  obs=  5000:  CPU=  7.6s  GPU= 14.3s  -> CPU wins (1.88x)
+proteins= 1000  obs= 10000:  CPU=  8.3s  GPU=  9.7s  -> CPU wins (1.17x)
+proteins= 2000  obs= 55000:  CPU= 30.0s  GPU= 74.8s  -> CPU wins (2.49x)
+proteins= 5000  obs= 55000:  CPU= 44.9s  GPU= 59.9s  -> CPU wins (1.33x)
+
+Full-scale Benchmark (50 samples + 50 warmup, 100 proteins, 200 obs)
+---------------------------------------------------------------------
+CUDA MCMC:  809.86s
+CPU MCMC:   284.50s
+Ratio: 0.35x  (GPU is 2.85x slower than CPU)
+
+Note: sample count does not affect the CPU/GPU ratio, as overhead per
+step is fixed regardless of total number of samples or warmup steps.
