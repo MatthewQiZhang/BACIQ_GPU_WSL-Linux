@@ -90,9 +90,10 @@ class PYMC_Model(Base_Modeler):
 
         def model(n, obs):
             tau = numpyro.sample('tau', dist.Gamma(7.5, 1.0))
-            mu = numpyro.sample('mu', dist.Uniform(
-                jnp.zeros(n_proteins),
-                jnp.ones(n_proteins)).to_event(1))
+            mu = numpyro.sample('mu', dist.TruncatedNormal(
+                0.5 * jnp.ones(n_proteins),
+                jnp.ones(n_proteins),
+                low=0.0, high=1.0).to_event(1))
             kappa = numpyro.sample('kappa', dist.Exponential(
                 tau * jnp.ones(n_proteins)).to_event(1))
             alpha = mu[idx_j] * kappa[idx_j]
@@ -106,11 +107,9 @@ class PYMC_Model(Base_Modeler):
             num_samples=self.samples,
             num_warmup=self.tuning,
             num_chains=self.chains,
-            # vmap all chains simultaneously — entire sampling loop stays on GPU,
-            # CPU only launches once and waits for the final result
             chain_method='vectorized',
         )
-        mcmc.run(jax.random.PRNGKey(0), n_j, obs_j)
+        mcmc.run(jax.random.PRNGKey(np.random.randint(0, 2**31)), n_j, obs_j)
 
         # shape: (chains * samples, n_proteins)
         mu_flat = np.array(mcmc.get_samples()['mu'])
